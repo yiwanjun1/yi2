@@ -4,7 +4,7 @@ set -euo pipefail
 app_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_dir="$app_dir/../repo"
 engine_dir="$repo_dir/src/ui-ux-pro-max"
-dist_dir="$app_dir/dist"
+dist_dir="${YI2_DIST_DIR:-$app_dir/dist}"
 app_name="$(/usr/libexec/PlistBuddy -c 'Print CFBundleName' "$app_dir/Info.plist").app"
 destination="$dist_dir/$app_name"
 target="$(uname -m)-apple-macosx13.0"
@@ -38,9 +38,20 @@ xcrun swiftc -target "$target" -module-cache-path "$stage/modules" -O \
     "$app_dir/MakeIcon.swift" -o "$stage/make-icon"
 "$stage/make-icon" "$resources/AppIcon.icns"
 
-xcrun swiftc -target "$target" -module-cache-path "$stage/modules" -O -parse-as-library \
-    "$app_dir/App.swift" "$app_dir/Engine.swift" "$app_dir/Visuals.swift" \
-    -o "$contents/MacOS/UIUXProMax"
+architectures=("$(uname -m)")
+if [[ "${YI2_UNIVERSAL:-0}" == 1 ]]; then
+    architectures=(arm64 x86_64)
+fi
+slices=()
+for cpu in "${architectures[@]}"; do
+    binary="$stage/UIUXProMax-$cpu"
+    xcrun swiftc -target "$cpu-apple-macosx13.0" -module-cache-path "$stage/modules" -O -parse-as-library \
+        -file-prefix-map "$app_dir=desktop-app" \
+        "$app_dir/App.swift" "$app_dir/Engine.swift" "$app_dir/Visuals.swift" \
+        -o "$binary"
+    slices+=("$binary")
+done
+xcrun lipo -create "${slices[@]}" -output "$contents/MacOS/UIUXProMax"
 
 plutil -lint "$contents/Info.plist"
 codesign --sign - "$bundle"

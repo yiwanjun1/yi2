@@ -150,7 +150,7 @@ enum LocalEngine {
         }
 
         let result = try execute(
-            python.get(), arguments: ["-B", "-E", "-S", "-X", "utf8", scriptURL.path] + arguments,
+            python.get(), arguments: ["-B", "-I", "-S", "-X", "utf8", scriptURL.path] + arguments,
             in: workspace
         )
         guard result.status == 0 else {
@@ -174,6 +174,16 @@ enum LocalEngine {
                 throw EngineError.invalidPythonOverride
             }
             return executable
+        }
+
+        // The release carries a relocatable runtime. Never search the host's PATH first.
+        if let runtime = Bundle.main.resourceURL?.appendingPathComponent("Python"),
+           fileManager.fileExists(atPath: runtime.path) {
+            let bundled = runtime.appendingPathComponent("bin/python3")
+            guard fileManager.isExecutableFile(atPath: bundled.path) else {
+                throw EngineError.missingResources
+            }
+            return bundled
         }
 
         let pathDirectories = (environment["PATH"] ?? "").split(separator: ":").filter { $0.hasPrefix("/") }
